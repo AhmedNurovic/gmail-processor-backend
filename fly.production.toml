@@ -1,0 +1,67 @@
+# Production configuration for Fly.io
+# This file is used for production deployments
+
+app = "email-processor-{{.App.Name}}"  # Will be replaced with actual app name
+primary_region = "fra"  # Frankfurt region, change as needed
+
+[build]
+  dockerfile = "Dockerfile"
+  buildpacks = ["gcr.io/paketo-buildpacks/python"]
+
+[env]
+  PORT = "8000"
+  PYTHONUNBUFFERED = "1"
+  PYTHONPATH = "/app"
+  ENVIRONMENT = "production"
+  DEBUG = "false"
+  LOG_LEVEL = "INFO"
+
+[deploy]
+  strategy = "bluegreen"
+  max_unavailable = 0
+
+[[services]]
+  http_checks = [
+    {
+      interval = 30000
+      timeout = 5000
+      method = "GET"
+      path = "/health"
+      protocol = "http"
+      tls_skip_verify = false
+    }
+  ]
+  internal_port = 8000
+  processes = ["app"]
+  protocol = "tcp"
+  script_checks = []
+
+  [services.concurrency]
+    hard_limit = 100
+    soft_limit = 80
+    type = "connections"
+
+  [[services.ports]]
+    force_https = true
+    handlers = ["http"]
+    port = 80
+    http_options = { response = { headers = { X_Frame_Options = "DENY", X_Content_Type_Options = "nosniff" } } }
+
+  [[services.ports]]
+    handlers = ["tls", "http"]
+    port = 443
+    http_options = { response = { headers = { X_Frame_Options = "DENY", X_Content_Type_Options = "nosniff" } } }
+
+  [[services.tcp_checks]]
+    grace_period = "5s"
+    interval = 15000
+    restart_limit = 6
+    timeout = 5000
+
+[statics]
+  guest_path = "/app/static"
+  url_prefix = "/static"
+
+[metrics]
+  port = 8000
+  path = "/metrics"
